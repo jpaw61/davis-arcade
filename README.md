@@ -6,9 +6,9 @@ A home page that links all my games together. Pick a game and press play!
 
 - [Neon Underground](https://cyberpunk-website-delta.vercel.app)
 - [Idle Explorers](https://jpaw61.github.io/idle-explorers/)
-- [Big Red Button](https://claude.ai/artifact/JrAuiAdTN9fxQPqEh8Wi2c)
+- [Big Red Button](https://jpaw61.github.io/davis-arcade/button/)
 - [Football Sim](https://football-sim-six.vercel.app)
-- [Cursor Closet](https://claude.ai/artifact/LaY16wy8Zf6sBufDBETFTK)
+- [Cursor Closet](https://jpaw61.github.io/davis-arcade/cursors/)
 
 ## Themes
 

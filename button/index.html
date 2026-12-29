@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Big red button</title>
+<meta name="claude:search" content="A clicker game with one giant red button on a bright yellow stage. Tap the button to earn clicks, then spend them in a blue shop on new button colors, picture designs that level up each click, upgrades that make each click stronger, helpers that click for you, and buffs that add to every click. Also called an idle game, incremental game or tapper, a bit like Cookie Clicker.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;900&display=swap">
+<style>
+:root{--sun:#ffcb1f;--ink:#1a1a2e;--shop:#2336a8;--card:#fff;--go:#12803c}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;color-scheme:light;background:var(--shop);color:var(--ink);font:700 17px/1.4 Nunito,"Trebuchet MS",sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid #fff;outline-offset:3px;box-shadow:0 0 0 3px var(--ink)}
+h1,h2,.big,.tabs button,.badge{font-family:"Lilita One","Arial Black",sans-serif;font-weight:400}
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);min-height:100vh}
+
+/* The stage: score and the button */
+.stage{background:var(--sun);position:sticky;top:0;height:100vh;min-height:560px;padding:20px;display:flex;flex-direction:column;align-items:center;text-align:center;overflow:hidden}
+.top{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{margin:0;font-size:24px;line-height:1.05}
+.small{background:#fff;border-radius:99px;min-height:44px;padding:0 16px;font-size:15px}
+.big{font-size:clamp(44px,8vw,84px);line-height:1;margin-top:auto;padding-top:12px;font-variant-numeric:tabular-nums}
+.rates{margin:6px 0 0}
+.active{min-height:34px;margin:8px 0;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.active span{font-weight:900;background:var(--ink);color:#fff;border-radius:99px;padding:4px 12px;font-size:14px}
+.pad{position:relative;width:min(400px,78vw,54vh);aspect-ratio:1;margin:0 auto auto;flex:none}
+
+/* The button. --c is its color, --d is the darker side of it. */
+#button{--c:#e8202a;--d:#94101a;position:absolute;inset:0;padding:0;border-radius:50%;background:radial-gradient(circle at 50% 30%,#5b5f78,#23243a 70%);box-shadow:0 14px 0 #0f1020,0 26px 30px #7a5c0077;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#button i{position:absolute;inset:11% 11% 15%;border-radius:50%;background:var(--c);box-shadow:0 26px 0 var(--d),inset 0 -14px 26px #0003,inset 0 10px 18px #fff5;transform:translateY(-10px);transition:transform .07s,box-shadow .07s}
+#button i::after{content:"";position:absolute;left:20%;top:9%;width:44%;height:22%;border-radius:50%;background:linear-gradient(#fffc,#fff1);transform:rotate(-14deg)}
+#button.down i{transform:translateY(10px);box-shadow:0 6px 0 var(--d),inset 0 -14px 26px #0003,inset 0 10px 18px #fff5}
+.pop{position:absolute;pointer-events:none;font:400 32px "Lilita One","Arial Black",sans-serif;color:#fff;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;transform:translate(-50%,-50%);animation:up .8s ease-out forwards;z-index:2;white-space:nowrap}
+@keyframes up{to{transform:translate(-50%,-170px);opacity:0}}
+
+/* The shop */
+.shop{background:var(--shop);padding:20px;color:#fff}
+h2{font-size:34px;line-height:1.05;margin:4px 0 14px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tabs button{min-height:52px;border-radius:14px;background:#16237a;color:#fff;font-size:18px;padding:0 4px}
+.tabs button[aria-selected=true]{background:var(--sun);color:var(--ink)}
+.hint{margin:0 0 14px}
+.list{display:grid;gap:10px}
+.item{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;width:100%;min-height:84px;padding:12px;border-radius:18px;background:var(--card);color:var(--ink);box-shadow:0 5px 0 #0e1857}
+.item b{display:block;font-weight:900;font-size:19px;line-height:1.2}
+.item small{font-size:15px;display:block}
+.price{background:var(--go);color:#fff;border-radius:12px;padding:8px 12px;text-align:center;font-weight:900;line-height:1.15}
+.price small{font-size:13px}
+.item[aria-disabled=true]{cursor:default;background:#c9d0f2}
+.item[aria-disabled=true] .price{background:#4a527f}
+.item:not([aria-disabled=true]):active,.color:active{transform:translateY(3px)}
+.item svg,.badge{width:60px;height:60px;display:block}
+.badge{border-radius:50%;display:grid;place-items:center;background:#d81e5b;color:#fff;font-size:26px}
+.colors{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+.color{background:#fff;color:var(--ink);border-radius:18px;padding:12px 6px;box-shadow:0 5px 0 #0e1857;font-weight:900}
+.color i{display:block;width:58px;height:58px;margin:0 auto 14px;border-radius:50%;background:var(--c);box-shadow:0 7px 0 var(--d),inset 0 4px 6px #fff6}
+#face svg{position:absolute;left:18%;top:18%;width:64%;height:64%}
+.design i{width:84px;height:84px;display:grid;place-items:center}.design i svg{width:54px;height:54px}
+.color .badge{width:72px;height:72px;margin:0 auto 6px;font-size:30px}
+.color small{display:block;font-size:14px;margin-top:2px}
+.color[aria-disabled=true]{background:#c9d0f2;cursor:default}
+.color[aria-pressed=true]{background:var(--sun)}
+.foot{margin-top:26px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.foot .small{color:var(--ink)}
+@media(max-width:760px){
+ main{grid-template-columns:minmax(0,1fr)}
+ .stage{position:relative;height:auto;min-height:0;padding:14px 16px 44px}
+ .tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .big{margin-top:6px}.pad{width:min(290px,72vw)}
+ .item{grid-template-columns:48px minmax(0,1fr) auto}.item svg,.badge{width:48px;height:48px}
+}
+@media(prefers-reduced-motion:reduce){.pop{animation-duration:.8s;animation-name:fade}#button i{transition:none}@keyframes fade{to{opacity:0}}}
+</style>
+</head>
+<body>
+<main>
+ <section class="stage" aria-label="The button">
+  <div class="top"><h1>Big red button</h1><button class="small" id="sound">Sound: on</button></div>
+  <div class="big" id="score">0</div>
+  <p class="rates" id="rates"></p>
+  <div class="active" id="active"><span hidden></span></div>
+  <div class="pad" id="pad"><button id="button" aria-label="Click the big button"><i id="face"></i></button></div>
+ </section>
+ <section class="shop" aria-label="Shop">
+  <h2>Shop</h2>
+  <div class="tabs" role="tablist">
+   <button role="tab" id="tab-colors" data-tab="colors">Colors</button>
+   <button role="tab" id="tab-designs" data-tab="designs">Designs</button>
+   <button role="tab" id="tab-upgrades" data-tab="upgrades">Upgrades</button>
+   <button role="tab" id="tab-buffs" data-tab="buffs">Buffs</button>
+  </div>
+  <p class="hint" id="hint"></p>
+  <div class="list colors" id="colors" role="tabpanel" aria-labelledby="tab-colors"></div>
+  <div class="list colors" id="designs" role="tabpanel" aria-labelledby="tab-designs"></div>
+  <div class="list" id="upgrades" role="tabpanel" aria-labelledby="tab-upgrades"></div>
+  <div class="list colors" id="buffs" role="tabpanel" aria-labelledby="tab-buffs"></div>
+  <div class="foot">
+   <button class="small" id="reset">Start over</button>
+   <span id="sure" hidden>Lose everything? <button class="small" id="yes">Yes</button> <button class="small" id="no">No</button></span>
+  </div>
+ </section>
+</main>
+<script>
+{
+/* ============ CHANGE THE GAME HERE ============ */
+
+// Button colors. cost = how many clicks it takes to buy. c = color, d = darker side.
+const COLORS = [
+  {id:'red',    name:'Red',     cost:0,     c:'#e8202a', d:'#94101a'},
+  {id:'orange', name:'Orange',  cost:25,    c:'#ff7a00', d:'#b04c00'},
+  {id:'yellow', name:'Yellow',  cost:50,    c:'#ffe135', d:'#b89400'},
+  {id:'green',  name:'Green',   cost:100,   c:'#25b84c', d:'#0f6e2a'},
+  {id:'blue',   name:'Blue',    cost:250,   c:'#1f7bff', d:'#0d429a'},
+  {id:'purple', name:'Purple',  cost:500,   c:'#8e3df0', d:'#521a96'},
+  {id:'pink',   name:'Pink',    cost:1000,  c:'#ff5fb2', d:'#b02a72'},
+  {id:'black',  name:'Black',   cost:2500,  c:'#33343f', d:'#0b0b10'},
+  {id:'gold',   name:'Gold',    cost:10000, c:'linear-gradient(135deg,#fff3a6,#e0a100 45%,#ffe680 60%,#b87900)', d:'#7d5200'},
+  {id:'rainbow',name:'Rainbow', cost:50000, c:'conic-gradient(#ff3b3b,#ff9d00,#ffe600,#2fd15a,#1f9bff,#9b4dff,#ff3b3b)', d:'#4a2a80'},
+];
+
+// Button designs. Each one levels up your clicks! level = what one click is worth.
+// You keep your best level, even when you go back to a design you like more.
+const DESIGNS = [
+  {id:'plain',  name:'Plain',     cost:0,      level:1},
+  {id:'star',   name:'Star',      cost:150,    level:5},
+  {id:'smile',  name:'Smiley',    cost:1500,   level:20},
+  {id:'bolt',   name:'Lightning', cost:12000,  level:75},
+  {id:'dino',   name:'Dinosaur',  cost:75000,  level:300},
+  {id:'crown',  name:'Crown',     cost:500000, level:1000},
+];
+
+// Upgrades last forever. click = extra per click. auto = extra per second.
+// Each time you buy one, the next one costs a bit more.
+const UPGRADES = [
+  {id:'finger',  name:'Strong finger', cost:15,    click:1},
+  {id:'mouse',   name:'Helper mouse',  cost:50,    auto:1},
+  {id:'glove',   name:'Power glove',   cost:250,   click:6},
+  {id:'robot',   name:'Click robot',   cost:600,   auto:10},
+  {id:'hammer',  name:'Mega hammer',   cost:4000,  click:50},
+  {id:'factory', name:'Click factory', cost:8000,  auto:100},
+  {id:'rocket',  name:'Click rocket',  cost:90000, auto:1000},
+];
+const PRICE_GROWS = 1.25;
+
+// Buffs add to what every click is worth. adds = how much.
+// Buy one once, then turn it on or off whenever you like. They never run out.
+const BUFFS = [
+  {adds:5,   cost:200},
+  {adds:10,  cost:500},
+  {adds:15,  cost:900},
+  {adds:20,  cost:1400},
+  {adds:25,  cost:2000},
+  {adds:30,  cost:2700},
+  {adds:35,  cost:3500},
+  {adds:40,  cost:4500},
+  {adds:45,  cost:5500},
+  {adds:50,  cost:7000},
+  {adds:100, cost:20000},
+];
+const ONE_BUFF_AT_A_TIME = false; // true means turning one on turns the others off
+
+const HINTS = {
+  colors:'Buy a color once and it is yours to keep.',
+  designs:'New designs level up your clicks! You keep your best level.',
+  upgrades:'Upgrades last forever. You can buy lots of each one.',
+  buffs:'Buffs make every click bigger, forever! ' + (ONE_BUFF_AT_A_TIME ? 'Only one can be on.' : 'You can turn them all on.'),
+};
+
+/* ============ PICTURES ============ */
+const svg = s => `<svg viewBox="0 0 60 60" aria-hidden="true" stroke="#1a1a2e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${s}</svg>`;
+const ART = {
+  finger: svg('<path fill="#ffc48c" d="M22 32V10a5 5 0 0 1 10 0v16l14 4q5 2 4 8l-3 10q-2 7-9 7H28q-5 0-8-5L10 37q-1-6 5-5z"/><path fill="none" d="M10 12l5 3M27 1v0M44 12l-5 3"/>'),
+  mouse: svg('<path fill="none" d="M46 44q12-2 8-16"/><circle cx="18" cy="17" r="9" fill="#ffb3cf"/><circle cx="40" cy="17" r="9" fill="#ffb3cf"/><path fill="#a9b0c4" d="M12 34q0-18 17-18t17 18q0 20-17 20T12 34z"/><circle cx="23" cy="31" r="2" fill="#1a1a2e"/><circle cx="35" cy="31" r="2" fill="#1a1a2e"/><circle cx="29" cy="39" r="3" fill="#ff5f94"/>'),
+  glove: svg('<path fill="#e8202a" d="M14 40V22Q14 8 30 8q18 0 18 16 0 10-6 16z"/><path fill="#e8202a" d="M14 32q-10-2-8-10 2-6 10-2l8 6"/><rect x="13" y="40" width="30" height="13" rx="4" fill="#fff"/>'),
+  robot: svg('<path d="M30 12V5"/><circle cx="30" cy="5" r="3" fill="#ffcb1f"/><rect x="11" y="12" width="38" height="28" rx="7" fill="#62c7e8"/><circle cx="22" cy="24" r="5" fill="#fff"/><circle cx="38" cy="24" r="5" fill="#fff"/><path fill="none" d="M22 33h16"/><rect x="18" y="43" width="24" height="13" rx="3" fill="#8f98b8"/>'),
+  hammer: svg('<path fill="#b8722c" d="M26 28h8v28h-8z"/><rect x="8" y="8" width="44" height="22" rx="5" fill="#8f98b8"/><path d="M18 8v22M42 8v22"/>'),
+  factory: svg('<path fill="#8f98b8" d="M42 26V8h9v18"/><path fill="#ff7a00" d="M6 54V28l13 9v-9l13 9v-9l10 7V24h12v30z"/><path fill="#ffe135" d="M13 43h8v6h-8zM27 43h8v6h-8zM41 43h8v6h-8z"/>'),
+  rocket: svg('<path fill="#ffcb1f" d="M24 45l6 13 6-13z"/><path fill="#e8202a" d="M20 30L9 44l11 1zM40 30l11 14-11 1z"/><path fill="#fff" d="M30 3q12 12 10 42H20Q18 15 30 3z"/><circle cx="30" cy="23" r="5" fill="#1f7bff"/>'),
+};
+
+const FACE = {
+  plain: '',
+  star: svg('<path fill="#ffe135" d="M30 6l7 16 17 2-13 11 4 17-15-9-15 9 4-17L6 24l17-2z"/>'),
+  smile: svg('<circle cx="30" cy="30" r="23" fill="#ffe135"/><ellipse cx="22" cy="24" rx="2" ry="4" fill="#1a1a2e"/><ellipse cx="38" cy="24" rx="2" ry="4" fill="#1a1a2e"/><path fill="#fff" d="M17 34h26q-2 12-13 12T17 34z"/>'),
+  bolt: svg('<path fill="#ffe135" d="M35 4L13 34h14l-4 22 24-32H32z"/>'),
+  dino: svg('<path fill="#4fd06a" d="M8 50q10 0 12-12 2-12 12-13V13q0-7 8-7h9q6 0 6 7v5q0 4-5 4h-6v3h6v3h-7l1 9q0 8-6 9v7h-7v-6h-5v6h-7v-5q-5 3-11-1z"/><path fill="#ffcb1f" d="M31 14l-6 1 5 5-8 1 5 6-8 2"/><circle cx="42" cy="12" r="1.5" fill="#1a1a2e"/>'),
+  crown: svg('<path fill="#ffcb1f" d="M8 48L5 18l14 12L30 10l11 20 14-12-3 30z"/><circle cx="30" cy="38" r="4" fill="#e8202a"/><circle cx="17" cy="40" r="2.5" fill="#1f7bff"/><circle cx="43" cy="40" r="2.5" fill="#1f7bff"/>'),
+};
+
+/* ============ GAME ============ */
+const $ = id => document.getElementById(id);
+const KEY = 'big-red-button-v1';
+const fresh = () => ({clicks:0, have:{}, colors:['red'], color:'red', designs:['plain'], design:'plain', buffs:[], on:[], sound:true, tab:'colors'});
+let S = fresh();
+
+// Take a save apart carefully, so a broken one can never break the game.
+function load(raw){
+  const s = fresh(), num = v => Number.isFinite(v) && v > 0 ? v : 0;
+  if (!raw || typeof raw !== 'object') return s;
+  s.clicks = num(raw.clicks);
+  for (const u of UPGRADES) s.have[u.id] = Math.floor(num(raw.have?.[u.id]));
+  // Older saves had one timed buff in raw.buff: whoever paid for it keeps it.
+  const list = v => Array.isArray(v) ? v : [];
+  const old = Array.isArray(raw.buffs) ? [] : [raw.buff];
+  s.buffs = BUFFS.map(b => b.adds).filter(n => list(raw.buffs).includes(n) || old.includes(n));
+  s.on = s.buffs.filter(n => list(raw.on).includes(n) || old.includes(n));
+  if (ONE_BUFF_AT_A_TIME) s.on = s.on.slice(-1);
+  s.colors = COLORS.map(c => c.id).filter(id => id === 'red' || (Array.isArray(raw.colors) && raw.colors.includes(id)));
+  if (s.colors.includes(raw.color)) s.color = raw.color;
+  s.designs = DESIGNS.map(d => d.id).filter(id => id === 'plain' || (Array.isArray(raw.designs) && raw.designs.includes(id)));
+  if (s.designs.includes(raw.design)) s.design = raw.design;
+  s.sound = raw.sound !== false;
+  if (raw.tab in HINTS) s.tab = raw.tab;
+  return s;
+}
+function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
+function stored(){ try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }
+
+const sum = what => UPGRADES.reduce((t,u) => t + (u[what]||0) * (S.have[u.id]||0), 0);
+const level = () => Math.max(...DESIGNS.filter(d => S.designs.includes(d.id)).map(d => d.level));
+const basePower = () => level() + sum('click');
+const buffPower = () => S.on.reduce((t,n) => t + n, 0);
+const power = () => basePower() + buffPower();
+const auto = () => sum('auto');
+const upCost = u => Math.ceil(u.cost * PRICE_GROWS ** (S.have[u.id]||0));
+
+function show(n){
+  n = Math.floor(n);
+  for (const [size,word] of [[1e15,'quadrillion'],[1e12,'trillion'],[1e9,'billion'],[1e6,'million']])
+    if (n >= size) return (Math.floor(n/size*100)/100).toLocaleString('en-US') + ' ' + word;
+  return n.toLocaleString('en-US');
+}
+
+let audio;
+function beep(from, to, secs){
+  if (!S.sound) return;
+  try {
+    audio ??= new AudioContext(); audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = 'triangle'; o.frequency.setValueAtTime(from,t); o.frequency.exponentialRampToValueAtTime(to,t+secs);
+    g.gain.setValueAtTime(.15,t); g.gain.exponentialRampToValueAtTime(.001,t+secs);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t+secs);
+  } catch {}
+}
+
+function press(x, y){
+  const got = power();
+  S.clicks += got;
+  const p = document.createElement('span');
+  p.className = 'pop';
+  p.textContent = '+' + show(got);
+  p.style.left = x + 'px'; p.style.top = y + 'px';
+  $('pad').append(p); setTimeout(() => p.remove(), 800);
+  beep(300,140,.09);
+  draw();
+}
+function pay(cost){
+  if (S.clicks < cost) return false;
+  S.clicks -= cost; beep(500,1000,.16); return true;
+}
+
+const btn = $('button');
+btn.addEventListener('pointerdown', e => {
+  if (e.button) return;
+  const r = $('pad').getBoundingClientRect();
+  btn.classList.add('down');
+  press(e.clientX - r.left, e.clientY - r.top);
+});
+for (const ev of ['pointerup','pointercancel']) addEventListener(ev, () => btn.classList.remove('down'));
+btn.addEventListener('contextmenu', e => e.preventDefault());
+// Keyboard: space or enter works too, but holding the key down does not cheat.
+btn.addEventListener('keydown', e => { if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault(); });
+btn.addEventListener('click', e => {
+  if (e.detail) return; // mouse and touch were counted already
+  const w = $('pad').clientWidth / 2;
+  btn.classList.add('down'); setTimeout(() => btn.classList.remove('down'), 90);
+  press(w, w);
+});
+
+function make(box, cls, html, onclick){
+  const b = document.createElement('button');
+  b.className = cls; b.innerHTML = html;
+  b.addEventListener('click', () => { onclick(); draw(); save(); });
+  $(box).append(b);
+  return b;
+}
+for (const c of COLORS){
+  c.el = make('colors', 'color', `<i></i>${c.name}<small></small>`, () => {
+    if (!S.colors.includes(c.id)) { if (!pay(c.cost)) return; S.colors.push(c.id); }
+    S.color = c.id;
+  });
+  c.el.style.setProperty('--c', c.c); c.el.style.setProperty('--d', c.d);
+}
+for (const d of DESIGNS){
+  d.el = make('designs', 'color design', `<i>${FACE[d.id]}</i>${d.name}<small class="lv">${show(d.level)} a click</small><small class="st"></small>`, () => {
+    if (!S.designs.includes(d.id)) { if (!pay(d.cost)) return; S.designs.push(d.id); }
+    S.design = d.id;
+  });
+}
+for (const u of UPGRADES)
+  u.el = make('upgrades', 'item', `${ART[u.id]}<span><b>${u.name}</b><small>${u.click ? `+${show(u.click)} every click` : `+${show(u.auto)} every second`}</small><small class="n"></small></span><span class="price"></span>`,
+    () => { if (pay(upCost(u))) S.have[u.id] = (S.have[u.id]||0) + 1; });
+for (const b of BUFFS)
+  b.el = make('buffs', 'color', `<span class="badge">+${b.adds}</span><small></small>`, () => {
+    if (S.on.includes(b.adds)) { S.on = S.on.filter(n => n !== b.adds); return; }
+    if (!S.buffs.includes(b.adds)) { if (!pay(b.cost)) return; S.buffs.push(b.adds); }
+    S.on = ONE_BUFF_AT_A_TIME ? [b.adds] : [...S.on, b.adds];
+  });
+
+const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+const able = (el, yes) => el.setAttribute('aria-disabled', String(!yes));
+
+function draw(){
+  put($('score'), show(S.clicks));
+  put($('rates'), `+${show(power())} every click` + (sum('auto') ? `, +${show(auto())} every second` : ''));
+  put($('sound'), 'Sound: ' + (S.sound ? 'on' : 'off'));
+  $('active').firstElementChild.hidden = !S.on.length;
+  put($('active').firstElementChild, `Buffs: +${show(buffPower())} every click`);
+
+  const now = COLORS.find(c => c.id === S.color);
+  btn.style.setProperty('--c', now.c); btn.style.setProperty('--d', now.d);
+  if ($('face').dataset.d !== S.design) { $('face').dataset.d = S.design; $('face').innerHTML = FACE[S.design]; }
+  for (const d of DESIGNS){
+    const own = S.designs.includes(d.id), using = S.design === d.id;
+    d.el.style.setProperty('--c', now.c); d.el.style.setProperty('--d', now.d);
+    put(d.el.querySelector('.st'), using ? 'Using it' : own ? 'Yours' : show(d.cost) + ' clicks');
+    d.el.setAttribute('aria-pressed', String(using));
+    able(d.el, own || S.clicks >= d.cost);
+  }
+  for (const c of COLORS){
+    const own = S.colors.includes(c.id), using = S.color === c.id;
+    put(c.el.querySelector('small'), using ? 'Using it' : own ? 'Yours' : show(c.cost) + ' clicks');
+    c.el.setAttribute('aria-pressed', String(using));
+    able(c.el, own || S.clicks >= c.cost);
+  }
+  for (const u of UPGRADES){
+    const cost = upCost(u);
+    put(u.el.querySelector('.price'), show(cost));
+    put(u.el.querySelector('.n'), `You have ${S.have[u.id]||0}`);
+    able(u.el, S.clicks >= cost);
+  }
+  for (const b of BUFFS){
+    const own = S.buffs.includes(b.adds), on = S.on.includes(b.adds);
+    put(b.el.querySelector('small'), on ? 'On' : own ? 'Off' : show(b.cost) + ' clicks');
+    b.el.setAttribute('aria-pressed', String(on));
+    able(b.el, own || S.clicks >= b.cost);
+  }
+  for (const t of Object.keys(HINTS)){
+    $(t).hidden = t !== S.tab;
+    $('tab-'+t).setAttribute('aria-selected', String(t === S.tab));
+  }
+  put($('hint'), HINTS[S.tab]);
+}
+
+for (const t of Object.keys(HINTS)) $('tab-'+t).addEventListener('click', () => { S.tab = t; draw(); save(); });
+$('sound').addEventListener('click', () => { S.sound = !S.sound; draw(); save(); });
+const ask = yes => { $('sure').hidden = !yes; $('reset').hidden = yes; };
+$('reset').addEventListener('click', () => ask(true));
+$('no').addEventListener('click', () => ask(false));
+$('yes').addEventListener('click', () => { S = {...fresh(), sound:S.sound}; ask(false); draw(); save(); });
+
+function start(kept){
+  S = load(kept?.clicks !== undefined ? kept : stored());
+  let last = performance.now();
+  setInterval(() => {
+    const t = performance.now(), dt = Math.min(5, (t - last) / 1000); last = t;
+    S.clicks += auto() * dt;
+    draw();
+  }, 100);
+  setInterval(save, 2000);
+  addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  draw();
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => S);
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>
