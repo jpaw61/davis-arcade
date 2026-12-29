@@ -8,6 +8,7 @@ A home page that links all my games together. Pick a game and press play!
 - [Idle Explorers](https://jpaw61.github.io/idle-explorers/)
 - [Big Red Button](https://jpaw61.github.io/davis-arcade/button/)
 - [Cursor Closet](https://jpaw61.github.io/davis-arcade/cursors/)
+- [Pet Pals Town](https://jpaw61.github.io/pet-pals/)
 
 ## Themes
 
