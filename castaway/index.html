@@ -37,6 +37,8 @@
   #sleep{display:none;top:40%;left:50%;transform:translate(-50%,-50%);text-align:center;width:max-content;max-width:calc(100% - 20px)}
   #sleep h2{margin-bottom:10px}
   #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s}
+  #doorBtn{display:none;position:fixed;left:50%;bottom:208px;transform:translateX(-50%);z-index:2}
+  #recipes h3{margin:10px 0 6px;color:#ffe3a0;font-size:15px}
   .gear{flex-basis:100%;text-align:center;font-size:12px}
   #msg{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(0,0,0,.7);padding:6px 14px;border-radius:20px;pointer-events:none;opacity:0;transition:opacity .3s;text-align:center}
   #screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,20,30,.85);padding:16px}
@@ -74,18 +76,31 @@
 <button id="sleepBtn">💤 Sleep (R)</button>
 <div class="panel" id="sleep"><h2>💤 Sleep until…</h2><button data-to="day">☀️ Day</button> <button data-to="sunset">🌅 Sunset</button> <button data-to="night">🌙 Night</button> <button data-to="">Stay up</button></div>
 <div id="fade"></div>
+<button id="doorBtn"></button>
 <div id="msg"></div>
 <div id="screen"><div>
   <h1 id="title">🏝️ Castaway Isle</h1>
   <p id="text">Your ship is wrecked. Gather materials, make tools, survive the wild animals and build a raft to escape. Swim out to sea to break open floating crates.</p>
-  <p id="help"><b>WASD / arrows</b> move · <b>Click / Space</b> swing or gather<br><b>E</b> eat · <b>F</b> chest · <b>R</b> sleep · <b>Q</b> bandage · <b>C</b> crafting</p>
+  <p id="help"><b>WASD / arrows</b> move · <b>Click / Space</b> swing or gather<br><b>E</b> eat · <b>F</b> chest / pick up · <b>G</b> go inside · <b>R</b> sleep · <b>Q</b> bandage · <b>C</b> crafting</p>
   <button id="start">Wash ashore</button>
 </div></div>
 <script>
 const cv = document.getElementById('c'), g = cv.getContext('2d');
 const $ = id => document.getElementById(id);
 const T = 40, N = 70, DAY = 180, NIGHT = 180;
-const ICON = {wood:'🪵',stone:'🪨',fiber:'🌿',cloth:'🧵',rope:'🪢',coconut:'🥥',berry:'🫐',meat:'🍖',bandage:'🩹',compass:'🧭',chest:'🧰',axe:'🪓',pick:'⛏️',spear:'🔱',sail:'⛵'};
+const ICON = {wood:'🪵',stone:'🪨',fiber:'🌿',cloth:'🧵',rope:'🪢',coconut:'🥥',berry:'🫐',meat:'🍖',bandage:'🩹',compass:'🧭',chest:'🧰',axe:'🪓',pick:'⛏️',spear:'🔱',sail:'⛵',stairs:'🪜',bed:'🛏️',table:'🍽️',chair:'🪑',lamp:'🏮',shelf:'📚',rug:'🧶',hearth:'🧱'};
+// furniture you craft and set down inside your shelter
+const FURNITURE = [
+  {id:'stairs', name:'🪜 Stairs', cost:{wood:12,stone:6}, desc:'Adds an upstairs (Hut or better)'},
+  {id:'bed', name:'🛏️ Bed', cost:{wood:10,fiber:6,cloth:2}, desc:'A comfy place to sleep'},
+  {id:'table', name:'🍽️ Table', cost:{wood:8}, desc:'For your island dinners'},
+  {id:'chair', name:'🪑 Chair', cost:{wood:4}, desc:'Take a seat'},
+  {id:'shelf', name:'📚 Shelf', cost:{wood:10,stone:2}, desc:'Shows off your things'},
+  {id:'lamp', name:'🏮 Lantern', cost:{wood:2,stone:3}, desc:'Lights up the room at night'},
+  {id:'rug', name:'🧶 Rug', cost:{fiber:8}, desc:'Soft on the feet'},
+  {id:'hearth', name:'🧱 Fireplace', cost:{stone:12,wood:4}, desc:'Warm, and cooks your meat'},
+];
+const isFurniture = k => FURNITURE.some(f=>f.id===k);
 const TOOL = {axe:'🪓 Axe',pick:'⛏️ Pickaxe',spear:'🔱 Spear',sail:'⛵ Sail'};
 // hp, speed, sight, damage, meat dropped, hit radius
 const KIND = {
@@ -115,6 +130,7 @@ const RECIPES = [
   {id:'bandage', name:'🩹 Bandage', cost:{fiber:4}, desc:'Press Q to heal 40'},
   {id:'sail', name:'⛵ Sail', cost:{cloth:5,rope:3}, desc:'Cloth washes up in crates', once:true},
   {id:'raft', name:'🛶 Escape raft', cost:{wood:40,rope:8,compass:1}, desc:'Needs a sail. Build it on the beach', once:true},
+  ...FURNITURE,
 ];
 
 let S = null, running = false, keys = {}, mouse = null, last = 0, msgT = 0, uiT = 0, audio = null;
@@ -182,7 +198,7 @@ function addFloats(){
     S.things.push(o); n++;
   }
 }
-const swimming = () => tileAt(S.p.x,S.p.y)===0;
+const swimming = () => S.inside==null && tileAt(S.p.x,S.p.y)===0;
 
 function spawn(type){
   for(let t=0;t<300;t++){
@@ -246,7 +262,7 @@ function pickUp(){
 }
 
 function attack(){
-  if(!running || S.swing>0) return;
+  if(!running || S.swing>0 || S.inside!=null) return;
   S.swing = .38;
   const p=S.p;
   const inArc = (o,r) => {
@@ -289,6 +305,77 @@ function attack(){
   }
 }
 
+// ---------- inside the house ----------
+// S.inside is the floor you're on (null = outdoors). The room grows with the shelter's level.
+const CELL=64;
+const ROOMS=[{w:5,h:4,floors:1},{w:7,h:5,floors:2},{w:9,h:6,floors:3}];
+const room = () => ROOMS[level()-1];
+const floorItems = n => { S.rooms=S.rooms||[[],[],[]]; return S.rooms[n]; };
+const itemAt = (i,j,n=S.inside) => floorItems(n).find(o=>o.i===i&&o.j===j);
+const myCell = () => ({i:Math.floor(S.ip.x/CELL), j:Math.floor(S.ip.y/CELL)});
+const frontCell = () => ({i:Math.floor((S.ip.x+Math.cos(S.face)*48)/CELL), j:Math.floor((S.ip.y+Math.sin(S.face)*48)/CELL)});
+const inRoom = c => c.i>=0&&c.j>=0&&c.i<room().w&&c.j<room().h;
+// the hole you climbed up through
+const stairHole = () => S.inside>0 ? floorItems(S.inside-1).find(o=>o.type==='stairs') : null;
+const onCell = o => { const c=myCell(); return o && o.i===c.i && o.j===c.j; };
+const nearDoor = () => level()>0 && dist(S.shelter,S.p)<75;
+function enterExit(){
+  if(!running) return;
+  closeChest(); closeSleep();
+  if(S.inside==null){
+    if(!nearDoor()) return;
+    S.inside=0; S.ip={x:room().w*CELL/2, y:(room().h-.5)*CELL}; S.face=-Math.PI/2; keys={};
+    say('Home sweet home. Click an item slot to set it down.'); beep(200,.15,'triangle'); return;
+  }
+  const up=floorItems(S.inside).find(o=>o.type==='stairs');
+  if(onCell(up)){ S.inside++; say('You climb upstairs.'); }
+  else if(onCell(stairHole())){ S.inside--; say('You head downstairs.'); }
+  else if(S.inside===0){ S.inside=null; }
+  else { say('Walk to the stairway to go down.'); return; }
+  beep(300,.1,'triangle');
+}
+const doorLabel = () => {
+  if(S.inside==null) return '🚪 Go inside (G)';
+  if(onCell(floorItems(S.inside).find(o=>o.type==='stairs'))) return '⬆️ Go up (G)';
+  if(onCell(stairHole())) return '⬇️ Go down (G)';
+  return S.inside===0 ? '🚪 Go outside (G)' : null;
+};
+function moveInside(dx,dy){
+  const here=myCell();
+  const blocked=(x,y)=>{
+    const c={i:Math.floor(x/CELL), j:Math.floor(y/CELL)};
+    if(x<12||y<12||x>room().w*CELL-12||y>room().h*CELL-12) return true;
+    const o=itemAt(c.i,c.j);
+    return !!o && !['rug','stairs','deco'].includes(o.type) && !(c.i===here.i&&c.j===here.j);
+  };
+  if(!blocked(S.ip.x+dx,S.ip.y)) S.ip.x+=dx;
+  if(!blocked(S.ip.x,S.ip.y+dy)) S.ip.y+=dy;
+}
+// set down furniture, a chest, or anything you've found, on the square you're facing
+function placeInside(k){
+  const c=frontCell(), mine=myCell();
+  if(!inRoom(c) || (c.i===mine.i&&c.j===mine.j) || itemAt(c.i,c.j)){ say('Face an empty square to put that down.'); return; }
+  const hole=stairHole();
+  if(hole && hole.i===c.i && hole.j===c.j){ say('That is the stairway.'); return; }
+  if(k==='stairs' && S.inside+1>=room().floors){ say(level()<3?'Upgrade your shelter to add another floor.':'This is already the top floor.'); return; }
+  if(k==='stairs' && floorItems(S.inside).some(o=>o.type==='stairs')){ say('This floor already has stairs.'); return; }
+  if(k==='stairs' && itemAt(c.i,c.j,S.inside+1)){ say('Something upstairs is in the way.'); return; }
+  const o = isFurniture(k)||k==='chest' ? {type:k, i:c.i, j:c.j} : {type:'deco', k, i:c.i, j:c.j};
+  if(k==='chest') o.inv={};
+  if(!--S.inv[k]) delete S.inv[k];
+  floorItems(S.inside).push(o); beep(260,.1,'triangle'); ui();
+}
+function useInside(){
+  const f=frontCell(), m=myCell();
+  const o=itemAt(f.i,f.j) || itemAt(m.i,m.j);
+  if(!o){ say('Face something to use or pick it up.'); return; }
+  if(o.type==='chest'){ openChest=o; renderChest(); return; }
+  const k=o.type==='deco'?o.k:o.type;
+  if(o.type==='stairs' && floorItems(S.inside+1).length){ say('Clear out the floor above first.'); return; }
+  if(!hasRoom(k)){ say('Your pockets are full.'); return; }
+  floorItems(S.inside).splice(floorItems(S.inside).indexOf(o),1); give(k,1); ui();
+}
+
 // ---------- sleeping ----------
 const closeSleep = () => $('sleep').style.display='none';
 function askSleep(){
@@ -317,6 +404,7 @@ let openChest=null;
 const nearChest = () => (S.chests||[]).filter(c=>dist(c,S.p)<70).sort((a,b)=>dist(a,S.p)-dist(b,S.p))[0];
 function placeChest(){
   if(!running || !(S.inv.chest>0)) return;
+  if(S.inside!=null) return placeInside('chest');
   if(swimming()){ say('A chest would sink. Place it on land.'); return; }
   const x=S.p.x+Math.cos(S.face)*38, y=S.p.y+Math.sin(S.face)*38, spot=tileAt(x,y)?{x,y}:{x:S.p.x,y:S.p.y};
   if((S.chests||[]).some(c=>dist(c,spot)<40)){ say('There is already a chest there.'); return; }
@@ -327,6 +415,7 @@ function placeChest(){
 function useChest(){
   if(!running) return;
   if(openChest){ closeChest(); return; }
+  if(S.inside!=null) return useInside();
   const c=nearChest();
   if(c){ openChest=c; renderChest(); beep(340,.1,'triangle'); }
   else if(S.inv.chest) placeChest();
@@ -348,7 +437,7 @@ function chestClick(b){
   if(act==='close') return closeChest();
   if(act==='take'){
     if(!hasRoom('chest')){ say('No free slot for the chest.'); return; }
-    S.chests.splice(S.chests.indexOf(c),1); give('chest',1); closeChest(); ui(); return;
+    const list = S.inside!=null ? floorItems(S.inside) : S.chests; list.splice(list.indexOf(c),1); give('chest',1); closeChest(); ui(); return;
   }
   if(from==='me'){ c.inv[k]=(c.inv[k]||0)+S.inv[k]; delete S.inv[k]; }
   else if(!hasRoom(k)){ say('Your pockets are full. Store something first.'); return; }
@@ -356,7 +445,7 @@ function chestClick(b){
   beep(420,.06,'sine'); renderChest(); ui();
 }
 
-const nearFire = () => S.fires.some(f=>dist(f,S.p)<120);
+const nearFire = () => S.inside!=null ? floorItems(S.inside).some(o=>o.type==='hearth') : S.fires.some(f=>dist(f,S.p)<120);
 const nearWater = () => [[70,0],[-70,0],[0,70],[0,-70],[50,50],[-50,50],[50,-50],[-50,-50]].some(([x,y])=>tileAt(S.p.x+x,S.p.y+y)===0);
 
 function eat(){
@@ -380,6 +469,7 @@ const canPay = r => Object.entries(r.cost).every(([k,n])=>(S.inv[k]||0)>=n);
 function craft(id){
   const r = RECIPES.find(r=>r.id===id);
   if(!running || !canPay(r) || (r.once&&S.tools[id])) return;
+  if(S.inside!=null && (id==='fire'||id==='raft')){ say('Step outside to build that.'); return; }
   if(id==='shelter'){
     if(level()>2) return;
     if(swimming()){ say('Build your shelter on dry land.'); return; }
@@ -417,7 +507,7 @@ function respawn(){
 }
 
 function end(won){
-  closeSleep(); closeChest();
+  closeSleep(); closeChest(); S.inside=null;
   if(!won) dropEverything(); running=false; S.over=true;
   $('title').textContent = won ? '⛵ You escaped!' : '💀 You did not make it';
   $('text').textContent = won ? `Your raft catches the wind and the island shrinks behind you. You got away on day ${S.day}.` : `The island got you on day ${S.day}. You dropped everything where you fell. Go back and collect it. You can try as many times as you like.`;
@@ -438,12 +528,12 @@ function update(dt){
   let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
   let dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
   if(dx||dy){
-    const l=Math.hypot(dx,dy); const v=!swimming()?170 : p.energy>0?105:55; move(p,dx/l*v*dt,dy/l*v*dt,true);
-    if(!mouse) s.face=Math.atan2(dy,dx);
+    const l=Math.hypot(dx,dy); const v=!swimming()?170 : p.energy>0?105:55; if(s.inside!=null) moveInside(dx/l*v*dt,dy/l*v*dt); else move(p,dx/l*v*dt,dy/l*v*dt,true);
+    if(!mouse||s.inside!=null) s.face=Math.atan2(dy,dx);
   }
-  if(mouse) s.face=Math.atan2(mouse.y-cv.clientHeight/2, mouse.x-cv.clientWidth/2);
+  if(mouse&&s.inside==null) s.face=Math.atan2(mouse.y-cv.clientHeight/2, mouse.x-cv.clientWidth/2);
   if(keys.Space || keys.Click) attack();
-  pickUp(); if(openChest&&dist(openChest,p)>90) closeChest(); if(!nearFire()&&!atShelter()) closeSleep(); s.swing-=dt; s.inv_t-=dt; s.shake-=dt;
+  if(s.inside==null) pickUp(); if(openChest&&s.inside==null&&dist(openChest,p)>90) closeChest(); if(!nearFire()&&!atShelter()) closeSleep(); s.swing-=dt; s.inv_t-=dt; s.shake-=dt;
 
   // swimming tires you out and makes you hungry; rest on land to recover
   const wet=swimming();
@@ -452,6 +542,8 @@ function update(dt){
   p.food=Math.max(0,p.food-dt*(wet?1.4:.3)*perk('hunger'));
   if(p.food<=0) p.hp-=dt*2;
   else if(p.food>50) p.hp=Math.min(100,p.hp+dt*(atShelter()?6:nearFire()?3:1));
+
+  if(s.inside!=null){ if(p.hp<=0){ p.hp=0; end(false); } return; }
 
   s.spawnT-=dt;
   if(s.spawnT<=0){
@@ -816,7 +908,7 @@ function drawShelter(h){
   g.restore();
 }
 function drawChest(c){
-  const {x,y}=c, open=openChest===c;
+  const {x,y}=c, open=c.open||openChest===c;
   shadow(x,y+13,24,8,.4);
   const wood=g.createLinearGradient(x,y-16,x,y+14); wood.addColorStop(0,'#b9793a'); wood.addColorStop(1,'#6d401a');
   g.fillStyle=wood; g.beginPath(); g.roundRect(x-18,y-5,36,19,3); g.fill();
@@ -849,12 +941,69 @@ function drawFire(f){
 
 // ---- scene ----
 const dark=document.createElement('canvas'), dg=dark.getContext('2d');
+function drawFurniture(o){
+  const x=(o.i+.5)*CELL, y=(o.j+.5)*CELL, t=S.time;
+  const box=(c,bx,by,w,h,r=4)=>{ g.fillStyle=c; g.beginPath(); g.roundRect(x+bx,y+by,w,h,r); g.fill(); };
+  if(o.type!=='rug') shadow(x,y+20,26,9,.35);
+  if(o.type==='rug'){ box('#8f2f3a',-28,-24,56,48,10); box('#d9a441',-22,-18,44,36,8); box('#3d6d8c',-15,-11,30,22,6); }
+  else if(o.type==='stairs'){ box('#3a2412',-28,-30,56,60); for(let k=0;k<6;k++){ box(k%2?'#a9743a':'#bd874a',-26+k*1.5,20-k*10,52-k*3,9,2); } }
+  else if(o.type==='bed'){ box('#6d4220',-24,-30,48,60,6); box('#f3ead8',-20,-26,40,52,6); box('#fff',-15,-23,30,13,6); box('#c4462f',-20,-6,40,32,6); line(2,'#f08a62',[x-18,y,x+18,y]); }
+  else if(o.type==='table'){ for(const s of [-1,1]) box('#5a3818',s*18-3,0,6,22,2); ball(x,y-4,28,18,'#d9a760','#a8712f','#6d461c'); ball(x,y-7,9,6,'#fff','#dfe6ea','#a9b4bc'); circle(x+1,y-9,3,'#e0483e'); }
+  else if(o.type==='chair'){ for(const s of [-1,1]) box('#5a3818',s*11-2,6,5,16,2); box('#8a5a2a',-15,-26,30,22,6); box('#b8803c',-16,-2,32,12,4); }
+  else if(o.type==='shelf'){ box('#6d4220',-26,-34,52,58); for(const sy of [-30,-11,8]){ box('#3f2712',-22,sy,44,15,1); for(let k=0;k<5;k++) box(['#e0483e','#3fb6e8','#e8c35a','#5aa84a','#b27ae0'][(k+o.i+sy+99)%5],-19+k*8,sy+3,6,12,1); } }
+  else if(o.type==='lamp'){ box('#5a3818',-3,-8,6,30,2); ball(x,y-18,11,13,'#fff3c0','#ffc04a','#b5651c'); box('#3a2a1a',-9,-33,18,5,2); box('#3a2a1a',-9,-7,18,4,2); }
+  else if(o.type==='hearth'){ box('#7d848d',-30,-30,60,54,6); for(let k=0;k<3;k++) line(1.5,'#4c535b',[x-30,y-18+k*13,x+30,y-18+k*13]); box('#1d120a',-19,-8,38,30,14);
+    for(const [w,h,c] of [[12,24,'#f2541b'],[8,17,'#ff9a1f'],[4,10,'#ffe36b']]){ const tall=h+Math.sin(t*12+w)*3; poly(c,[x-w,y+20,x+Math.sin(t*9+h)*3,y+20-tall,x+w,y+20]); } }
+  else if(o.type==='chest') drawChest({x,y,open:openChest===o});
+  else { ball(x,y+13,20,8,'#e8cf9a','#b8945a','#6e5230'); emoji(ICON[o.k],x,y,32); }
+}
+function drawRoom(W,H){
+  const r=room(), rw=r.w*CELL, rh=r.h*CELL, lvl=level();
+  g.fillStyle='#120c07'; g.fillRect(0,0,W,H);
+  // keep the room clear of the bars up top and the buttons and pockets below
+  const top = W<1100 ? 250 : 60, bottom = H-240;
+  const scale=Math.max(.35, Math.min(1.25,(W-30)/(rw+60),(bottom-top)/(rh+108)));
+  const cy=(top+bottom)/2;
+  g.save(); g.translate(W/2,cy); g.scale(scale,scale); g.translate(-rw/2,-rh/2+30);
+  // walls: palm thatch, then timber, then stone
+  g.fillStyle=['#46602c','#7a5230','#6f7781'][lvl-1]; g.fillRect(-24,-84,rw+48,rh+108);
+  for(let yy=-70;yy<0;yy+=18) line(2,'rgba(0,0,0,.3)',[-18,yy,rw+18,yy]);
+  for(let xx=40;xx<rw;xx+=2*CELL){ g.fillStyle='#3a2412'; g.fillRect(xx-2,-58,44,36); g.fillStyle=isNight()?'#16224a':'#9fdcf5'; g.fillRect(xx+2,-54,36,28); line(3,'#3a2412',[xx+20,-54,xx+20,-26]); }
+  for(let j=0;j<r.h;j++) for(let i=0;i<r.w;i++){
+    g.fillStyle=(i+j*3)%2?'#9a6a35':'#a87740'; g.fillRect(i*CELL,j*CELL,CELL,CELL);
+    for(let k=1;k<4;k++) line(1,'rgba(60,35,10,.4)',[i*CELL,j*CELL+k*16,(i+1)*CELL,j*CELL+k*16]);
+  }
+  if(S.inside===0){ g.fillStyle='#5a3818'; g.fillRect(rw/2-30,rh,60,18); }
+  const hole=stairHole();
+  if(hole){ const x=hole.i*CELL, y=hole.j*CELL; g.fillStyle='#1d120a'; g.fillRect(x+4,y+4,CELL-8,CELL-8); for(let k=0;k<4;k++){ g.fillStyle=`rgba(190,135,75,${.8-k*.18})`; g.fillRect(x+8,y+8+k*13,CELL-16,8); } }
+  // highlight the square you're facing
+  const f=frontCell(); if(inRoom(f)){ g.strokeStyle='rgba(255,240,180,.55)'; g.lineWidth=2; g.strokeRect(f.i*CELL+3,f.j*CELL+3,CELL-6,CELL-6); }
+  const items=floorItems(S.inside);
+  items.filter(o=>o.type==='rug'||o.type==='stairs').forEach(drawFurniture);
+  // borrow the outdoor castaway for indoors
+  const p=S.p, ox=p.x, oy=p.y; p.x=S.ip.x; p.y=S.ip.y-6;
+  [...items.filter(o=>o.type!=='rug'&&o.type!=='stairs').map(o=>[(o.j+.5)*CELL,()=>drawFurniture(o)]), [p.y,drawPlayer]].sort((a,b)=>a[0]-b[0]).forEach(([,d])=>d());
+  p.x=ox; p.y=oy;
+  if(isNight()){
+    g.fillStyle='rgba(6,8,35,.45)'; g.fillRect(-24,-84,rw+48,rh+108);
+    g.save(); g.globalCompositeOperation='lighter';
+    for(const o of items.filter(o=>o.type==='lamp'||o.type==='hearth')){
+      const x=(o.i+.5)*CELL, y=(o.j+.5)*CELL, gr=g.createRadialGradient(x,y,4,x,y,130);
+      gr.addColorStop(0,'rgba(255,170,60,.4)'); gr.addColorStop(1,'rgba(255,140,30,0)'); circle(x,y,130,gr);
+    }
+    g.restore();
+  }
+  g.restore();
+  g.font='bold 18px Nunito, system-ui'; g.textAlign='center'; g.fillStyle='#ffe3a0';
+  g.fillText(`${SHELTER[lvl-1].name} · floor ${S.inside+1} of ${r.floors}`, W/2, cy-(rh+108)*scale/2-10);
+}
 function draw(){
   const dpr=devicePixelRatio||1, W=cv.clientWidth, H=cv.clientHeight;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); }
   g.setTransform(dpr,0,0,dpr,0,0);
   g.fillStyle='#11527a'; g.fillRect(0,0,W,H);
   if(!S) return;
+  if(S.inside!=null) return drawRoom(W,H);
   if(groundFor!==S.map) paintGround();
   const p=S.p;
   const camX=p.x-W/2+(S.shake>0?rnd(-6,6):0), camY=p.y-H/2+(S.shake>0?rnd(-6,6):0);
@@ -921,6 +1070,9 @@ function ui(){
   if(!S) return;
   const p=S.p, c=S.time%(DAY+NIGHT);
   $('hp').style.width=Math.max(0,p.hp)+'%'; $('food').style.width=p.food+'%'; $('energy').style.width=(p.energy??100)+'%';
+  const door = running && (S.inside!=null || nearDoor()) ? doorLabel() : null;
+  $('doorBtn').style.display = door ? 'block' : 'none';
+  if(door && $('doorBtn').textContent!==door) $('doorBtn').textContent=door;
   $('sleepBtn').style.display = running && (nearFire()||atShelter()) ? 'block' : 'none';
   $('clock').textContent=`Day ${S.day} · ${isNight()?'🌙 dawn in '+Math.ceil(DAY+NIGHT-c):'☀️ night in '+Math.ceil(DAY-c)}s`;
   $('goal').textContent = (S.piles||[]).some(q=>q.lost) ? 'Goal: collect the things you dropped' : !S.tools.axe ? 'Goal: make an axe' : !S.fires.length ? 'Goal: build a campfire before dark'
@@ -930,12 +1082,12 @@ function ui(){
   let inv='';
   for(let i=0;i<Math.max(SLOTS,keys5.length);i++){
     const k=keys5[i];
-    inv+= k ? `<button class="slot" data-k="${k}" title="${k} — click to ${k==='chest'?'place':'drop'}"><span>${ICON[k]}</span><b>${S.inv[k]}</b><small>${k}</small></button>` : '<div class="slot empty"></div>';
+    inv+= k ? `<button class="slot" data-k="${k}" title="${k} — click to ${k==='chest'||S.inside!=null?'place':'drop'}"><span>${ICON[k]}</span><b>${S.inv[k]}</b><small>${k}</small></button>` : '<div class="slot empty"></div>';
   }
   const gear=[...Object.keys(S.tools).map(k=>TOOL[k]), ...(S.inv.compass?['🧭 Compass']:[])];
   if(gear.length) inv+=`<div class="gear">${gear.join(' · ')}</div>`;
   if($('inv').innerHTML!==inv) $('inv').innerHTML=inv;
-  for(const b of $('recipes').children){
+  for(const b of $('recipes').querySelectorAll('button')){
     const r=RECIPES.find(r=>r.id===b.dataset.id), have=(r.once&&S.tools[r.id])||(r.id==='shelter'&&level()>2);
     if(r.id==='shelter'){ const t=b.querySelector('b'), d=b.querySelector('small'); if(t.textContent!==r.name) t.textContent=r.name; if(d.textContent!==r.desc) d.textContent=r.desc; }
     b.disabled=have||!canPay(r);
@@ -947,10 +1099,12 @@ for(const r of RECIPES){
   const b=document.createElement('button');
   b.dataset.id=r.id; b.innerHTML=`<b>${r.name}</b><small>${r.desc}</small><small class="cost"></small>`;
   b.onclick=()=>{ craft(r.id); b.blur(); };
+  if(r.id===FURNITURE[0].id){ const h=document.createElement('h3'); h.textContent='🪑 Furniture'; $('recipes').appendChild(h); }
   $('recipes').appendChild(b);
 }
-$('inv').onclick=e=>{ const b=e.target.closest('button'); if(b){ b.blur(); b.dataset.k==='chest' ? placeChest() : dropStack(b.dataset.k); if(openChest) renderChest(); } };
+$('inv').onclick=e=>{ const b=e.target.closest('button'); if(b){ b.blur(); const k=b.dataset.k; if(k==='chest') placeChest(); else if(S.inside!=null) placeInside(k); else dropStack(k); if(openChest) renderChest(); } };
 $('chest').onclick=e=>{ const b=e.target.closest('button'); if(b){ b.blur(); chestClick(b); } };
+$('doorBtn').onclick=()=>{ $('doorBtn').blur(); enterExit(); };
 $('sleepBtn').onclick=()=>{ $('sleepBtn').blur(); askSleep(); };
 $('sleep').onclick=e=>{ const b=e.target.closest('button'); if(b){ b.blur(); sleepUntil(b.dataset.to); } };
 const toggleCraft=()=>$('craft').classList.toggle('closed');
@@ -965,6 +1119,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyQ') heal();
   if(e.code==='KeyC') toggleCraft();
   if(e.code==='KeyF') useChest();
+  if(e.code==='KeyG') enterExit();
   if(e.code==='Escape'){ closeChest(); closeSleep(); }
   if(e.code==='KeyR' && !e.ctrlKey && !e.metaKey) askSleep();
 });
