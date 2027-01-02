@@ -11,6 +11,7 @@ A home page that links all my games together. Pick a game and press play!
 - [Pet Pals Town](https://jpaw61.github.io/pet-pals/)
 - [Snake Garden](https://jpaw61.github.io/snake-website/)
 - [Just Do Stuff](https://jpaw61.github.io/just-do-stuff/)
+- [Castaway Isle](https://jpaw61.github.io/davis-arcade/castaway/)
 
 ## Themes
 
